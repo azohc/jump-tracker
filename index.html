@@ -2,64 +2,569 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#111">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0b0b0f">
   <title>Jump Tracker</title>
   <style>
-    :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #666; --accent: #0a7cff; }
-    @media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #eee; --muted: #999; } }
-    * { box-sizing: border-box; }
+    :root {
+      color-scheme: dark;
+      --bg: #0b0b0f; --surface: #15151c; --surface-2: #1e1e27; --line: #2a2a35;
+      --text: #f4f4f6; --muted: #8d8d9b; --faint: #5c5c69;
+      --takeoff: #34d399; --landing: #fb923c; --accent: #8ea2ff;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; background: var(--bg); color: var(--text); }
     body {
-      margin: 0; background: var(--bg); color: var(--fg);
-      font: 16px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-      padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+      font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom));
+      touch-action: manipulation; -webkit-user-select: none; user-select: none;
+      overflow-x: hidden;
     }
-    h1 { font-size: 22px; margin: 0 0 12px; }
-    .pick {
-      display: block; text-align: center; padding: 14px; border-radius: 12px;
-      background: var(--accent); color: #fff; font-weight: 600; cursor: pointer;
+    button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+    .num { font-variant-numeric: tabular-nums; }
+    [hidden] { display: none !important; }
+
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px; position: sticky; top: 0; z-index: 5;
+      background: linear-gradient(var(--bg) 70%, transparent);
     }
-    .pick input { display: none; }
-    video { display: none; width: 100%; max-height: 70vh; margin-top: 16px; background: #000; border-radius: 8px; }
-    #info { color: var(--muted); font-size: 14px; margin-top: 8px; white-space: pre-line; }
+    .brand { font-weight: 700; font-size: 20px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
+    .brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--takeoff); box-shadow: 14px 0 0 var(--landing); margin-right: 14px; }
+    .pill-btn {
+      background: var(--surface-2); padding: 8px 14px; border-radius: 999px;
+      font-size: 14px; font-weight: 600;
+    }
+    .pill-btn:active { opacity: .7; }
+    .head-right { display: flex; gap: 8px; align-items: center; }
+    .live-h {
+      padding: 8px 12px; border-radius: 999px; font-weight: 800; font-size: 14px; color: #000;
+      background: linear-gradient(90deg, var(--takeoff), var(--landing));
+    }
+
+    /* ---------- Empty state ---------- */
+    #empty { padding: 8px 16px; }
+    .hero {
+      background: radial-gradient(120% 80% at 50% 0%, #22223a 0%, var(--surface) 60%);
+      border: 1px solid var(--line); border-radius: 24px; padding: 28px 20px 20px;
+    }
+    .hero h1 { font-size: 30px; line-height: 1.1; letter-spacing: -0.03em; margin: 0 0 8px; }
+    .hero p { color: var(--muted); margin: 0 0 20px; }
+    .steps { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 12px; }
+    .steps li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; }
+    .steps b {
+      flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+      background: var(--surface-2); font-size: 13px; color: var(--accent);
+    }
+    .steps span { color: var(--muted); }
+    .steps strong { color: var(--text); font-weight: 600; }
+    .cta {
+      display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
+      padding: 18px; border-radius: 14px; background: var(--text); color: var(--bg);
+      font-weight: 700; font-size: 17px;
+    }
+    .cta:active { transform: scale(.98); }
+    .tip { font-size: 13px; color: var(--faint); margin-top: 14px; text-align: center; }
+
+    /* ---------- Stage ---------- */
+    .stage {
+      position: relative; margin: 0 16px; border-radius: var(--radius); overflow: hidden;
+      background: #000; height: min(56vh, 520px); touch-action: none;
+    }
+    video { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+    .badge {
+      position: absolute; top: 10px; padding: 6px 10px; border-radius: 10px;
+      background: rgba(0,0,0,.55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+      font-size: 13px; font-weight: 600;
+    }
+    #frameBadge { left: 10px; }
+    #frameBadge small { color: var(--muted); font-weight: 500; }
+    #markBadge { right: 10px; color: #000; transition: opacity .15s; }
+    #markBadge.takeoff { background: var(--takeoff); }
+    #markBadge.landing { background: var(--landing); }
+    .jog-hint {
+      position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+      font-size: 12px; color: rgba(255,255,255,.75); background: rgba(0,0,0,.45);
+      padding: 6px 12px; border-radius: 999px; white-space: nowrap; transition: opacity .4s;
+      -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    }
+    .busy {
+      position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.6);
+      font-size: 14px; color: var(--muted);
+    }
+
+    /* ---------- Scrubber ---------- */
+    .scrub { position: relative; margin: 18px 16px 6px; height: 36px; }
+    .track {
+      position: absolute; left: 0; right: 0; top: 15px; height: 6px; border-radius: 3px; background: var(--surface-2);
+    }
+    .flight { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, var(--takeoff), var(--landing)); border-radius: 3px; opacity: .8; }
+    .tick { position: absolute; top: -6px; width: 3px; height: 18px; margin-left: -1.5px; border-radius: 2px; }
+    .tick.takeoff { background: var(--takeoff); }
+    .tick.landing { background: var(--landing); }
+    #range {
+      position: absolute; inset: 0; width: 100%; margin: 0; background: transparent;
+      -webkit-appearance: none; appearance: none; height: 36px;
+    }
+    #range::-webkit-slider-runnable-track { height: 36px; background: transparent; }
+    #range::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 22px; height: 22px; margin-top: 7px; border-radius: 50%;
+      background: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.6);
+    }
+    #range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--text); border: 0; }
+    .scrub-meta { display: flex; justify-content: space-between; margin: 0 16px; font-size: 12px; color: var(--faint); }
+
+    /* ---------- Transport ---------- */
+    .transport { display: flex; justify-content: space-between; align-items: center; margin: 12px 16px 0; gap: 8px; }
+    .tbtn {
+      flex: 1; height: 52px; border-radius: 14px; background: var(--surface);
+      display: grid; place-items: center; font-weight: 700; font-size: 15px;
+    }
+    .tbtn:active { background: var(--surface-2); transform: scale(.96); }
+    .tbtn svg { width: 22px; height: 22px; fill: currentColor; }
+    .tbtn.play { flex: 1.3; background: var(--surface-2); }
+    .tbtn small { font-size: 11px; color: var(--muted); font-weight: 600; }
+
+    /* ---------- Marks ---------- */
+    .marks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 16px 0; }
+    .mark {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .mark-head { display: flex; justify-content: space-between; align-items: baseline; }
+    .mark-label { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+    .mark.takeoff .mark-label { color: var(--takeoff); }
+    .mark.landing .mark-label { color: var(--landing); }
+    .mark-val { font-size: 13px; color: var(--muted); }
+    .mark-val.set { color: var(--text); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+    .mark-set {
+      padding: 12px 8px; border-radius: 11px; font-weight: 700; font-size: 15px; color: #000;
+    }
+    .mark.takeoff .mark-set { background: var(--takeoff); }
+    .mark.landing .mark-set { background: var(--landing); }
+    .mark-set:active { transform: scale(.97); filter: brightness(.9); }
+    .mark-hint { font-size: 12px; color: var(--faint); line-height: 1.3; }
+
+    /* ---------- Result ---------- */
+    .result {
+      margin: 14px 16px 0; border-radius: 20px; padding: 20px;
+      background: linear-gradient(135deg, rgba(52,211,153,.14), rgba(251,146,60,.14)), var(--surface);
+      border: 1px solid var(--line); text-align: center;
+    }
+    .result.empty { background: var(--surface); }
+    .result-kicker { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+    .result-big { font-size: 64px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.05; margin: 6px 0 2px; }
+    .result-big small { font-size: 24px; font-weight: 700; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
+    .result-sub { font-size: 14px; color: var(--muted); }
+    .result-msg { color: var(--muted); font-size: 15px; padding: 6px 0; }
+    .save {
+      margin-top: 16px; width: 100%; padding: 14px; border-radius: 12px; background: var(--text); color: var(--bg);
+      font-weight: 700;
+    }
+    .save:active { transform: scale(.98); }
+    .save.done { background: var(--surface-2); color: var(--takeoff); }
+
+    /* ---------- Settings ---------- */
+    .section { margin: 22px 16px 0; }
+    .section h2 { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+    .seg { display: flex; background: var(--surface); border-radius: 12px; padding: 4px; gap: 4px; }
+    .seg button { flex: 1; padding: 10px 0; border-radius: 9px; font-weight: 600; font-size: 14px; color: var(--muted); }
+    .seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+    .note { font-size: 12px; color: var(--faint); margin-top: 8px; line-height: 1.4; }
+
+    /* ---------- History ---------- */
+    .hist { list-style: none; margin: 0; padding: 0; background: var(--surface); border-radius: var(--radius); overflow: hidden; }
+    .hist li { display: flex; align-items: center; gap: 12px; padding: 14px; border-top: 1px solid var(--line); }
+    .hist li:first-child { border-top: 0; }
+    .hist .h { font-weight: 800; font-size: 20px; min-width: 84px; }
+    .hist .h small { font-size: 13px; color: var(--muted); font-weight: 600; }
+    .hist .meta { flex: 1; font-size: 12px; color: var(--muted); overflow: hidden; }
+    .hist .meta div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hist .best { color: var(--takeoff); font-weight: 700; }
+    .hist .del { color: var(--faint); font-size: 20px; width: 32px; height: 32px; border-radius: 50%; }
+    .hist .del:active { background: var(--surface-2); }
+    .hist-empty { color: var(--faint); font-size: 14px; padding: 16px; background: var(--surface); border-radius: var(--radius); text-align: center; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px);
+      background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-weight: 600; font-size: 14px;
+      opacity: 0; transition: all .25s; pointer-events: none; z-index: 20;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    #file { display: none; }
   </style>
 </head>
 <body>
-  <h1>Jump Tracker</h1>
-  <label class="pick">
-    Choose video
-    <input id="file" type="file" accept="video/*">
-  </label>
-  <video id="video" controls playsinline preload="metadata"></video>
-  <div id="info"></div>
+  <input id="file" type="file" accept="video/*">
+
+  <header>
+    <div class="brand"><i></i>Jump</div>
+    <div class="head-right">
+      <button id="liveH" class="live-h num" hidden></button>
+      <button id="newBtn" class="pill-btn" hidden>New video</button>
+    </div>
+  </header>
+
+  <!-- Empty state -->
+  <section id="empty">
+    <div class="hero">
+      <h1>How high did you jump?</h1>
+      <p>Measured from flight time in a Slo-Mo video. Nothing leaves your phone.</p>
+      <ol class="steps">
+        <li><b>1</b><span><strong>Film in Slo-Mo</strong>, phone steady on the ground, whole body in frame.</span></li>
+        <li><b>2</b><span>In Photos tap <strong>Share → Save to Files</strong>, then pick it here.</span></li>
+        <li><b>3</b><span>Step to the <strong>first frame in the air</strong> and the <strong>first frame back down</strong>.</span></li>
+      </ol>
+      <button class="cta" id="pickBtn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3l4-2.5v11L16 15v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg>
+        Choose video
+      </button>
+      <div class="tip">Height = 9.81 × t² ÷ 8, where t is flight time</div>
+    </div>
+    <div class="section" id="histWrapEmpty"></div>
+  </section>
+
+  <!-- Workspace -->
+  <section id="work" hidden>
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted preload="auto"></video>
+      <div class="badge num" id="frameBadge">Frame 0 <small>/ 0</small></div>
+      <div class="badge" id="markBadge" hidden></div>
+      <div class="jog-hint" id="jogHint">← Drag on the video to step frames →</div>
+      <div class="busy" id="busy" hidden>Reading frame rate…</div>
+    </div>
+
+    <div class="scrub">
+      <div class="track">
+        <div class="flight" id="flight" hidden></div>
+        <div class="tick takeoff" id="tickT" hidden></div>
+        <div class="tick landing" id="tickL" hidden></div>
+      </div>
+      <input id="range" type="range" min="0" max="0" step="1" value="0" aria-label="Frame">
+    </div>
+    <div class="scrub-meta num"><span id="timeNow">0.000 s</span><span id="timeTotal">0.000 s</span></div>
+
+    <div class="transport">
+      <button class="tbtn" data-step="-10" aria-label="Back 10 frames"><small>−10</small></button>
+      <button class="tbtn" data-step="-1" aria-label="Back 1 frame"><svg viewBox="0 0 24 24"><path d="M15.5 5v14L6 12z"/></svg></button>
+      <button class="tbtn play" id="playBtn" aria-label="Play">
+        <svg id="icoPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        <svg id="icoPause" viewBox="0 0 24 24" hidden><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+      </button>
+      <button class="tbtn" data-step="1" aria-label="Forward 1 frame"><svg viewBox="0 0 24 24"><path d="M8.5 5v14L18 12z"/></svg></button>
+      <button class="tbtn" data-step="10" aria-label="Forward 10 frames"><small>+10</small></button>
+    </div>
+
+    <div class="marks">
+      <div class="mark takeoff">
+        <div class="mark-head"><span class="mark-label">Takeoff</span><button class="mark-val num" id="valT">—</button></div>
+        <button class="mark-set" id="setT">Set takeoff</button>
+        <div class="mark-hint">First frame with both feet off the ground</div>
+      </div>
+      <div class="mark landing">
+        <div class="mark-head"><span class="mark-label">Landing</span><button class="mark-val num" id="valL">—</button></div>
+        <button class="mark-set" id="setL">Set landing</button>
+        <div class="mark-hint">First frame a foot touches down</div>
+      </div>
+    </div>
+
+    <div class="result empty" id="result"></div>
+
+    <div class="section">
+      <h2>Recorded at</h2>
+      <div class="seg" id="fpsSeg">
+        <button data-fps="240">240 fps</button>
+        <button data-fps="120">120 fps</button>
+        <button data-fps="60">60</button>
+        <button data-fps="30">30</button>
+      </div>
+      <div class="note" id="fpsNote"></div>
+    </div>
+
+    <div class="section">
+      <h2>Playback</h2>
+      <div class="seg" id="speedSeg">
+        <button data-rate="1">1×</button>
+        <button data-rate="0.5">½×</button>
+        <button data-rate="0.25">¼×</button>
+      </div>
+    </div>
+
+    <div class="section" id="histWrapWork"></div>
+  </section>
+
+  <div class="toast" id="toast"></div>
 
   <script>
-    const fileInput = document.getElementById('file');
-    const video = document.getElementById('video');
-    const info = document.getElementById('info');
-    let currentUrl = null;
+  (() => {
+    const $ = id => document.getElementById(id);
+    const video = $('video'), range = $('range'), fileInput = $('file');
+    const G = 9.81, KNOWN_FPS = [24, 25, 30, 48, 50, 60, 120, 240];
 
+    const S = {
+      fileName: '', fileFps: 30, captureFps: 240, total: 0, frame: 0,
+      takeoff: null, landing: null, rate: 1, saved: false,
+    };
+
+    // ---------- storage (best-effort) ----------
+    const store = {
+      get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+      set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+    };
+    let history = store.get('jt.history', []);
+
+    // ---------- helpers ----------
+    const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+    const heightCm = t => G * t * t / 8 * 100;
+    const flightFrames = () => (S.takeoff != null && S.landing != null) ? S.landing - S.takeoff : null;
+    function toast(msg) {
+      const t = $('toast'); t.textContent = msg; t.classList.add('show');
+      clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1600);
+    }
+
+    // ---------- file loading ----------
+    $('pickBtn').onclick = () => fileInput.click();
+    $('newBtn').onclick = () => fileInput.click();
+    $('liveH').onclick = () => $('result').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    let objUrl = null;
     fileInput.addEventListener('change', () => {
-      const file = fileInput.files[0];
-      if (!file) return;
-      if (currentUrl) URL.revokeObjectURL(currentUrl);
-      currentUrl = URL.createObjectURL(file);
-      video.src = currentUrl;
-      video.style.display = 'block';
-      info.textContent = `${file.name} · ${(file.size / 1048576).toFixed(1)} MB\nLoading…`;
+      const f = fileInput.files[0];
+      if (!f) return;
+      if (objUrl) URL.revokeObjectURL(objUrl);
+      objUrl = URL.createObjectURL(f);
+      Object.assign(S, { fileName: f.name, takeoff: null, landing: null, frame: 0, saved: false });
+      $('empty').hidden = true; $('work').hidden = false; $('newBtn').hidden = false;
+      $('busy').hidden = false; $('jogHint').style.opacity = 1;
+      video.src = objUrl;
+      fileInput.value = '';
     });
 
-    video.addEventListener('loadedmetadata', () => {
-      const file = fileInput.files[0];
-      info.textContent =
-        `${file.name} · ${(file.size / 1048576).toFixed(1)} MB\n` +
-        `${video.videoWidth}×${video.videoHeight} · ${video.duration.toFixed(2)} s`;
+    video.addEventListener('loadedmetadata', async () => {
+      const fps = await detectFps();
+      S.fileFps = fps || 30;
+      S.total = Math.max(1, Math.floor(video.duration * S.fileFps));
+      S.captureFps = S.fileFps >= 100 ? (S.fileFps >= 180 ? 240 : 120) : 240;
+      range.max = S.total - 1;
+      $('timeTotal').textContent = video.duration.toFixed(3) + ' s';
+      $('fpsNote').textContent = fps
+        ? (S.fileFps >= 100
+            ? `File runs at ${S.fileFps} fps — every frame is a real ${S.fileFps} fps capture.`
+            : `File plays at ${S.fileFps} fps. Saved Slo-Mo usually keeps one captured frame per video frame, so keep 240 if you filmed in Slo-Mo.`)
+        : 'Couldn’t read the frame rate; assuming 30 fps for stepping.';
+      $('busy').hidden = true;
+      setRate(1);
+      renderFpsSeg();
+      seekFrame(0, true);
+      render();
+      setTimeout(() => { $('jogHint').style.opacity = 0; }, 3500);
     });
-
     video.addEventListener('error', () => {
-      info.textContent = 'Could not play this video in Safari.';
+      $('busy').hidden = false; $('busy').textContent = 'Safari can’t play this video.';
     });
+
+    // Play a few frames very slowly and read real frame timestamps.
+    function detectFps() {
+      if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return Promise.resolve(null);
+      return new Promise(resolve => {
+        const times = []; let done = false;
+        const finish = () => {
+          if (done) return; done = true;
+          video.pause(); video.playbackRate = 1;
+          const d = [];
+          for (let i = 1; i < times.length; i++) { const x = times[i] - times[i - 1]; if (x > 0.0005) d.push(x); }
+          if (d.length < 3) return resolve(null);
+          d.sort((a, b) => a - b);
+          const raw = 1 / d[Math.floor(d.length * 0.2)];
+          resolve(KNOWN_FPS.reduce((b, f) => Math.abs(f - raw) < Math.abs(b - raw) ? f : b));
+        };
+        const cb = (_, md) => { times.push(md.mediaTime); if (times.length < 20 && !done) video.requestVideoFrameCallback(cb); else finish(); };
+        video.muted = true;
+        try { video.playbackRate = 0.125; } catch { try { video.playbackRate = 0.25; } catch {} }
+        video.requestVideoFrameCallback(cb);
+        video.play().catch(() => finish());
+        setTimeout(finish, 2000);
+      });
+    }
+
+    // ---------- seeking (coalesced so fast drags don't queue up) ----------
+    let pending = null;
+    function seekFrame(n, force) {
+      n = clamp(Math.round(n), 0, S.total - 1);
+      if (n === S.frame && !force) return;
+      S.frame = n; render();
+      const t = (n + 0.5) / S.fileFps;
+      if (video.seeking) { pending = t; return; }
+      video.currentTime = t;
+    }
+    video.addEventListener('seeked', () => {
+      if (pending != null) { const t = pending; pending = null; video.currentTime = t; }
+    });
+    const step = d => { if (!video.paused) video.pause(); seekFrame(S.frame + d); };
+
+    // ---------- playback ----------
+    $('playBtn').onclick = () => {
+      if (video.paused) {
+        if (S.frame >= S.total - 1) seekFrame(0);
+        video.playbackRate = S.rate; video.play();
+      } else video.pause();
+    };
+    video.addEventListener('play', renderPlay);
+    video.addEventListener('pause', () => { renderPlay(); seekFrame(Math.floor(video.currentTime * S.fileFps), true); });
+    video.addEventListener('ended', renderPlay);
+    function tick() {
+      if (!video.paused) {
+        S.frame = clamp(Math.floor(video.currentTime * S.fileFps), 0, S.total - 1);
+        render();
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    function renderPlay() {
+      $('icoPlay').hidden = !video.paused; $('icoPause').hidden = video.paused;
+    }
+
+    // ---------- transport buttons with hold-to-repeat ----------
+    document.querySelectorAll('[data-step]').forEach(btn => {
+      const d = +btn.dataset.step; let hold, rep;
+      const stop = () => { clearTimeout(hold); clearInterval(rep); };
+      btn.addEventListener('pointerdown', e => {
+        e.preventDefault(); step(d);
+        hold = setTimeout(() => { rep = setInterval(() => step(d), 70); }, 380);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
+    });
+
+    // ---------- jog: drag on the video ----------
+    (() => {
+      const stage = $('stage'); let x0 = null, f0 = 0;
+      const PX_PER_FRAME = 7;
+      stage.addEventListener('pointerdown', e => {
+        x0 = e.clientX; f0 = S.frame; if (!video.paused) video.pause();
+        stage.setPointerCapture(e.pointerId); $('jogHint').style.opacity = 0;
+      });
+      stage.addEventListener('pointermove', e => {
+        if (x0 == null) return;
+        seekFrame(f0 + (e.clientX - x0) / PX_PER_FRAME);
+      });
+      const end = () => { x0 = null; };
+      stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+    })();
+
+    range.addEventListener('input', () => { if (!video.paused) video.pause(); seekFrame(+range.value); });
+
+    // ---------- keyboard (desktop) ----------
+    document.addEventListener('keydown', e => {
+      if ($('work').hidden) return;
+      if (e.key === 'ArrowRight') step(e.shiftKey ? 10 : 1);
+      else if (e.key === 'ArrowLeft') step(e.shiftKey ? -10 : -1);
+      else if (e.key === ' ') { e.preventDefault(); $('playBtn').click(); }
+      else if (e.key === 't') $('setT').click();
+      else if (e.key === 'l') $('setL').click();
+    });
+
+    // ---------- marks ----------
+    $('setT').onclick = () => { if (!video.paused) video.pause(); S.takeoff = S.frame; S.saved = false; render(); };
+    $('setL').onclick = () => { if (!video.paused) video.pause(); S.landing = S.frame; S.saved = false; render(); };
+    $('valT').onclick = () => { if (S.takeoff != null) { video.pause(); seekFrame(S.takeoff); } };
+    $('valL').onclick = () => { if (S.landing != null) { video.pause(); seekFrame(S.landing); } };
+
+    // ---------- settings ----------
+    $('fpsSeg').addEventListener('click', e => {
+      const b = e.target.closest('[data-fps]'); if (!b) return;
+      S.captureFps = +b.dataset.fps; S.saved = false; renderFpsSeg(); render();
+    });
+    function renderFpsSeg() {
+      $('fpsSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.fps === S.captureFps));
+    }
+    $('speedSeg').addEventListener('click', e => {
+      const b = e.target.closest('[data-rate]'); if (b) setRate(+b.dataset.rate);
+    });
+    function setRate(r) {
+      S.rate = r; if (!video.paused) video.playbackRate = r;
+      $('speedSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.rate === r));
+    }
+
+    // ---------- save / history ----------
+    function saveJump() {
+      const n = flightFrames(); if (!n || n <= 0) return;
+      const t = n / S.captureFps;
+      history.unshift({ h: heightCm(t), t, n, fps: S.captureFps, name: S.fileName, at: Date.now() });
+      store.set('jt.history', history);
+      S.saved = true; render(); renderHistory(); toast('Jump saved');
+    }
+    function renderHistory() {
+      const best = history.reduce((m, j) => Math.max(m, j.h), 0);
+      const html = !history.length ? '' : `
+        <h2>History</h2>
+        <ul class="hist">${history.map((j, i) => `
+          <li>
+            <div class="h num">${j.h.toFixed(1)}<small> cm</small></div>
+            <div class="meta num">
+              <div>${j.h === best && history.length > 1 ? '<span class="best">Best · </span>' : ''}${new Date(j.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${(j.t * 1000).toFixed(0)} ms</div>
+              <div>${j.n} frames @ ${j.fps} fps · ${escapeHtml(j.name)}</div>
+            </div>
+            <button class="del" data-del="${i}" aria-label="Delete">×</button>
+          </li>`).join('')}
+        </ul>`;
+      $('histWrapEmpty').innerHTML = html; $('histWrapWork').innerHTML = html;
+    }
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-del]'); if (!b) return;
+      history.splice(+b.dataset.del, 1); store.set('jt.history', history); renderHistory();
+    });
+    const escapeHtml = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    // ---------- render ----------
+    function render() {
+      const { frame, total, takeoff: T, landing: L } = S;
+      $('frameBadge').innerHTML = `Frame ${frame} <small>/ ${total - 1}</small>`;
+      range.value = frame;
+      $('timeNow').textContent = (frame / S.fileFps).toFixed(3) + ' s';
+
+      const mb = $('markBadge');
+      if (frame === T) { mb.hidden = false; mb.className = 'badge takeoff'; mb.textContent = 'TAKEOFF'; }
+      else if (frame === L) { mb.hidden = false; mb.className = 'badge landing'; mb.textContent = 'LANDING'; }
+      else mb.hidden = true;
+
+      const pct = f => (total > 1 ? f / (total - 1) * 100 : 0) + '%';
+      $('tickT').hidden = T == null; if (T != null) $('tickT').style.left = pct(T);
+      $('tickL').hidden = L == null; if (L != null) $('tickL').style.left = pct(L);
+      const fl = $('flight');
+      fl.hidden = !(T != null && L != null && L > T);
+      if (!fl.hidden) { fl.style.left = pct(T); fl.style.width = `calc(${pct(L)} - ${pct(T)})`; }
+
+      const vt = $('valT'), vl = $('valL');
+      vt.textContent = T == null ? '—' : `#${T}`; vt.classList.toggle('set', T != null);
+      vl.textContent = L == null ? '—' : `#${L}`; vl.classList.toggle('set', L != null);
+      $('setT').textContent = T == null ? 'Set takeoff' : (T === frame ? 'Takeoff ✓' : `Set to #${frame}`);
+      $('setL').textContent = L == null ? 'Set landing' : (L === frame ? 'Landing ✓' : `Set to #${frame}`);
+
+      const r = $('result'), n = flightFrames();
+      $('liveH').hidden = !(n > 0) || $('work').hidden;
+      if (n > 0) $('liveH').textContent = heightCm(n / S.captureFps).toFixed(1) + ' cm';
+      if (n == null || n <= 0) {
+        r.className = 'result empty';
+        r.innerHTML = `<div class="result-kicker">Jump height</div><div class="result-msg">${
+          n != null && n <= 0 ? 'Landing must come after takeoff.'
+          : T == null ? 'Step to the first airborne frame and tap <b>Set takeoff</b>.'
+          : 'Now step to touchdown and tap <b>Set landing</b>.'}</div>`;
+        return;
+      }
+      const t = n / S.captureFps, h = heightCm(t);
+      r.className = 'result';
+      r.innerHTML = `
+        <div class="result-kicker">Jump height</div>
+        <div class="result-big num">${h.toFixed(1)}<small>cm</small></div>
+        <div class="result-sub num">${(h / 2.54).toFixed(1)} in · flight ${(t * 1000).toFixed(0)} ms · ${n} frames @ ${S.captureFps} fps</div>
+        <button class="save ${S.saved ? 'done' : ''}" id="saveBtn">${S.saved ? 'Saved ✓' : 'Save jump'}</button>`;
+      $('saveBtn').onclick = () => { if (!S.saved) saveJump(); };
+    }
+
+    renderHistory();
+  })();
   </script>
 </body>
 </html>
