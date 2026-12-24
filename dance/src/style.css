@@ -26,6 +26,7 @@ main { display: grid; grid-template-columns: 1fr 380px; height: 100dvh; }
 .message small { display: block; margin-top: 12px; font-size: clamp(18px, 2.2vw, 32px); font-weight: 500; letter-spacing: 0; }
 .message.hit { color: var(--accent); }
 .tally { position: absolute; left: var(--space); bottom: var(--space); right: 120px; font-size: clamp(16px, 1.6vw, 24px); }
+.speed { position: absolute; left: var(--space); top: var(--space); color: var(--muted); font-size: 16px; font-variant-numeric: tabular-nums; }
 .stop { position: absolute; right: var(--space); bottom: var(--space); }
 
 .panel { overflow-y: auto; padding: var(--space); display: flex; flex-direction: column; gap: 10px; }

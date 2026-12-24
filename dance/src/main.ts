@@ -15,6 +15,7 @@ const overlay = $<HTMLCanvasElement>('overlay');
 const message = $('message');
 const tally = $('tally');
 const panel = $('panel');
+const speed = $('speed');
 const stop = $('stop');
 const file = $<HTMLInputElement>('file');
 
@@ -74,6 +75,7 @@ async function ensureCamera() {
   await startCamera(video);
   pose = await startPose(video, (f) => {
     drawBody(f);
+    if (pose?.speed) speed.textContent = `camera ${pose.speed.camera} fps, tracked ${pose.speed.tracked} fps`;
     onFrame?.(f);
   });
 }

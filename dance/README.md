@@ -27,6 +27,15 @@ Open the `localhost` address it prints.
 If it invents movements, record more dancing that looks like what fooled it. If it misses one, record
 more of that one, less cleanly.
 
+## Speed
+
+The corner shows two numbers. Aim for 30 on both.
+
+- **Camera is low (about 15):** add light. On Linux, webcams often halve their speed in dim rooms; this turns
+  that off, at the cost of a darker picture: `v4l2-ctl -c exposure_dynamic_framerate=0` (package `v4l-utils`).
+- **Tracked is lower than camera:** the laptop can't keep up. Check that `chrome://gpu` says WebGL is
+  hardware accelerated.
+
 ## How it works
 
 ```
