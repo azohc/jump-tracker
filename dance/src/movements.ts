@@ -22,3 +22,6 @@ export const LABELS: Label[] = [...MOVEMENTS.map((m) => m.id), 'none'];
 export const NONE = LABELS.indexOf('none');
 
 export const nameOf = (label: Label) => MOVEMENTS.find((m) => m.id === label)?.name ?? 'Dancing';
+
+/** The one movement the screens teach for now. The other five wait until this one works well. */
+export const FOCUS: MovementId = 'chapa';

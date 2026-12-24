@@ -13,6 +13,8 @@ export type Session = {
   aspect: number;
   cues: number[];
   frames: PoseFrame[];
+  /** The rep times you confirmed. Missing until you've checked them. */
+  reps?: number[];
 };
 
 export type MovementId = 'chapa' | 'hombro' | 'cabeca' | 'skater' | 'boxjump' | 'straddle';

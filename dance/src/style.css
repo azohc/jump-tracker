@@ -31,16 +31,27 @@ main { display: grid; grid-template-columns: 1fr 380px; height: 100dvh; }
 
 .panel { overflow-y: auto; padding: var(--space); display: flex; flex-direction: column; gap: 10px; }
 .panel h1 { font-size: 20px; margin: 0; }
-.panel h2 { font-size: 15px; margin: 12px 0 0; }
 .panel p { margin: 0; color: var(--muted); font-size: 14px; }
-.panel p.error { color: var(--text); }
-.move { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--surface); }
-.move span { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.panel p.notice { color: var(--text); font-size: 16px; }
+.step { display: grid; gap: 8px; padding: 14px; border-radius: var(--radius); background: var(--surface); }
+.step.next { outline: 2px solid var(--accent); }
+.step h2 { display: flex; justify-content: space-between; gap: 10px; margin: 0; font-size: 16px; }
+.step h2 span { color: var(--muted); font-size: 14px; font-weight: 400; white-space: nowrap; }
 .row { display: flex; gap: 10px; }
 .row > * { flex: 1; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
-td { padding: 4px 0; }
-td:last-child { text-align: right; }
+.sureness { position: absolute; left: var(--space); right: var(--space); top: 56px; display: grid; grid-template-columns: auto 1fr 4ch; align-items: center; gap: var(--space); font-size: clamp(20px, 2.4vw, 36px); font-weight: 700; font-variant-numeric: tabular-nums; }
+.track { height: 32px; border-radius: var(--radius); background: var(--surface-2); overflow: hidden; }
+#bar { width: 0; height: 100%; background: var(--accent); }
+
+.review { position: fixed; inset: 0; z-index: 1; overflow-y: auto; padding: var(--space); background: var(--bg); }
+.review h1 { margin: 0; font-size: 28px; }
+.review > p { margin: 4px 0 var(--space); color: var(--muted); }
+.reps { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.rep { display: grid; gap: 4px; padding: 10px; background: var(--surface); outline: 2px solid var(--accent); }
+.rep canvas { width: 100%; aspect-ratio: 1; }
+.rep[aria-pressed='false'] { outline-color: transparent; }
+.rep[aria-pressed='false'] canvas { opacity: 0.35; }
+.review footer { position: sticky; bottom: 0; display: flex; gap: 10px; padding: var(--space) 0; background: var(--bg); }
 
 /* While recording or dancing, only the stage exists. */
 body.live main { grid-template-columns: 1fr; }

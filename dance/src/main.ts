@@ -1,12 +1,13 @@
 import { CONFIG } from './config';
+import { BONES } from './bones';
 import { wholeBodyVisible } from './features';
-import { MOVEMENTS, nameOf } from './movements';
+import { FOCUS, LABELS, MOVEMENTS, nameOf } from './movements';
 import { Net } from './net';
 import { startCamera, startPose, type Pose } from './pose';
-import { findReps } from './reps';
+import { reviewReps } from './review';
 import { Spotter } from './spotter';
 import * as store from './store';
-import { trainAndTest } from './train';
+import { focusOn, trainAndTest } from './train';
 import type { Label, PoseFrame, Session } from './types';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -15,14 +16,16 @@ const overlay = $<HTMLCanvasElement>('overlay');
 const message = $('message');
 const tally = $('tally');
 const panel = $('panel');
+const review = $('review');
 const speed = $('speed');
+const sureness = $('sureness');
+const bar = $('bar');
 const stop = $('stop');
 const file = $<HTMLInputElement>('file');
 
 let sessions: Session[] = [];
 let model: store.SavedModel | undefined;
 let notice = '';
-let lastSaved: string | null = null;
 let onFrame: ((f: PoseFrame | null) => void) | null = null;
 let pose: Pose | null = null;
 
@@ -33,8 +36,6 @@ function say(big = '', small = '', hit = false) {
   message.replaceChildren(big);
   if (small) message.append(Object.assign(document.createElement('small'), { textContent: small }));
 }
-
-const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [27, 31], [24, 26], [26, 28], [28, 32]];
 
 function drawBody(f: PoseFrame | null) {
   if (overlay.width !== video.videoWidth) {
@@ -93,6 +94,7 @@ async function live(loop: (finish: () => void) => void): Promise<boolean> {
   void lock?.release();
   stop.hidden = true;
   tally.textContent = '';
+  sureness.hidden = true;
   say();
   document.body.classList.remove('live');
   return done;
@@ -103,9 +105,9 @@ async function live(loop: (finish: () => void) => void): Promise<boolean> {
 async function record(label: Label) {
   await ensureCamera();
   audio ??= new AudioContext(); // must start from a tap
-  const { countdownMs, reps, danceMs } = CONFIG.recording;
+  const { countdownMs, reps, danceMs, tailMs } = CONFIG.recording;
   const every = MOVEMENTS.find((m) => m.id === label)?.repEveryMs;
-  const total = every ? reps * every : danceMs;
+  const total = every ? reps * every + tailMs : danceMs;
   const frames: PoseFrame[] = [];
   const cues: number[] = [];
   let begin: number | null = null;
@@ -125,7 +127,7 @@ async function record(label: Label) {
         visibleSince ??= f.t;
         const left = Math.ceil((countdownMs - (f.t - visibleSince)) / 1000);
         if (left > 0) {
-          say(String(left), every ? `${nameOf(label)}: one on every beep` : 'Dance, walk, stretch. No fundamentos, no jumps from the list');
+          say(String(left), every ? `${nameOf(label)}: one on every beep` : `Dance, walk, wave your arms. Anything but a ${nameOf(FOCUS).toLowerCase()}`);
           return;
         }
         begin = f.t;
@@ -143,7 +145,7 @@ async function record(label: Label) {
         return;
       }
       const n = Math.floor(at / every);
-      if (n > count) {
+      if (n > count && n < reps) {
         count = n;
         cues.push(f.t);
         beep(880);
@@ -166,22 +168,40 @@ async function record(label: Label) {
   };
   await store.saveSession(session);
   sessions.push(session);
-  lastSaved = session.id;
-  const fps = Math.round((frames.length / total) * 1000);
-  const found = findReps(session).filter((r) => r !== null).length;
-  notice = `${nameOf(label)} saved${every ? `: found ${found} of ${reps} reps` : ''}. Tracking ran at ${fps} frames per second.`;
+  if (every) await check();
+  else notice = 'Saved. That teaches it what to ignore.';
+}
+
+// ---------- Check ----------
+
+const focusSessions = () => sessions.filter((s) => s.label === FOCUS);
+
+/** Show every rep of the movement and keep only the ones you agree with. */
+async function check() {
+  const mine = focusSessions();
+  const kept = await reviewReps(review, mine, nameOf(FOCUS).toLowerCase());
+  if (!kept) {
+    notice = 'Closed without saving your choices.';
+    return;
+  }
+  for (const s of mine) {
+    s.reps = kept.get(s.id)!;
+    await store.saveSession(s);
+  }
+  const good = mine.reduce((n, s) => n + s.reps!.length, 0);
+  notice = good ? `${good} good ${good === 1 ? 'example' : 'examples'} to learn from.` : 'No examples kept. Record another round.';
 }
 
 // ---------- Train ----------
 
 async function learn() {
   if (pose) pose.paused = true; // give training the whole processor
-  const { net, report } = await trainAndTest(sessions, (p) => say(`${Math.round(p * 100)}%`, 'Learning')).finally(() => {
+  const { net, report } = await trainAndTest(focusOn(sessions, FOCUS), (p) => say(`${Math.round(p * 100)}%`, 'Learning')).finally(() => {
     if (pose) pose.paused = false;
   });
-  model = { net: net.toJSON(), report, trainedAt: new Date().toISOString(), sessions: sessions.length };
+  model = { net: net.toJSON(), report, trainedAt: new Date().toISOString(), sessions: sessions.length, focus: FOCUS };
   await store.saveModel(model);
-  notice = 'Trained. Test yourself: dance and sneak some in.';
+  notice = 'It has learned. Now try to fool it.';
 }
 
 // ---------- Dance ----------
@@ -190,27 +210,31 @@ async function dance() {
   if (!model) return;
   await ensureCamera();
   const spotter = new Spotter(Net.from(model.net), video.videoWidth / video.videoHeight);
-  const counts = new Map<string, number>();
-  const show = () => [...counts].map(([n, c]) => `${n} ${c}`).join('   ');
+  const name = nameOf(FOCUS);
+  const mine = LABELS.indexOf(FOCUS);
+  let count = 0;
   let clearAt = 0;
   await live(() => {
-    say('', 'Dance');
+    sureness.hidden = false;
+    $('surenessName').textContent = name;
     onFrame = (f) => {
       if (!f || !wholeBodyVisible(f)) {
+        bar.style.width = '0%';
         if (performance.now() > clearAt) say('', 'Step back, whole body in view');
         return;
       }
       const hit = spotter.push(f);
-      if (hit) {
-        const name = nameOf(hit.label);
-        counts.set(name, (counts.get(name) ?? 0) + 1);
+      const share = Math.round((spotter.latest?.[mine] ?? 0) * 100);
+      bar.style.width = `${share}%`;
+      $('surenessValue').textContent = `${share}%`;
+      if (hit?.label === FOCUS) {
+        tally.textContent = `${++count} so far`;
         say(name, '', true);
-        tally.textContent = show();
         clearAt = performance.now() + 1200;
       } else if (performance.now() > clearAt) say();
     };
   });
-  notice = counts.size ? `Spotted: ${show()}.` : 'Spotted nothing this time.';
+  notice = `It counted ${count}. If it missed some or made some up, record another round and learn again.`;
 }
 
 // ---------- Backup ----------
@@ -244,7 +268,6 @@ async function act(job: () => Promise<void> | void) {
   if (busy) return;
   busy = true;
   notice = '';
-  lastSaved = null;
   render();
   try {
     await job();
@@ -275,59 +298,84 @@ function row(...items: HTMLElement[]) {
   return r;
 }
 
+type Step = { title: string; why: string; status: string; label: string; run: () => Promise<void>; done: boolean; ready: boolean };
+
+function steps(): Step[] {
+  const name = nameOf(FOCUS).toLowerCase();
+  const mine = focusSessions();
+  const good = mine.reduce((n, s) => n + (s.reps?.length ?? 0), 0);
+  const unchecked = mine.some((s) => !s.reps);
+  const others = sessions.filter((s) => s.label !== FOCUS).length;
+  const fresh = model?.focus === FOCUS;
+  const report = fresh ? model!.report.moves.find((m) => m.label === FOCUS) : undefined;
+  return [
+    {
+      title: `Show it a ${name}`,
+      why: `Do one ${name} on each beep, 10 times. Use both legs.`,
+      status: mine.length ? `${mine.length} ${mine.length === 1 ? 'round' : 'rounds'}` : '',
+      label: mine.length ? 'Another round' : 'Start',
+      run: () => record(FOCUS),
+      done: mine.length > 0,
+      ready: true,
+    },
+    {
+      title: 'Check what it saw',
+      why: 'Remove anything that isn’t one. It believes whatever you leave in.',
+      status: good && !unchecked ? `${good} good` : '',
+      label: unchecked || !mine.length ? 'Check' : 'Check again',
+      run: check,
+      done: mine.length > 0 && !unchecked,
+      ready: mine.length > 0,
+    },
+    {
+      title: `Show it what isn’t a ${name}`,
+      why: 'Dance for a minute, so it learns what to ignore.',
+      status: others ? `${others} ${others === 1 ? 'round' : 'rounds'}` : '',
+      label: others ? 'Another minute' : 'Start',
+      run: () => record('none'),
+      done: others > 0,
+      ready: true,
+    },
+    {
+      title: 'Let it learn',
+      why: report
+        ? `Quick test on parts it hadn’t studied: caught ${report.caught} of ${report.reps}, false alarms ${model!.report.invented}.`
+        : 'It guesses, checks the answer and adjusts, 24,000 times.',
+      status: '',
+      label: fresh ? 'Learn again' : 'Learn',
+      run: learn,
+      done: fresh,
+      ready: good > 1 && !unchecked && others > 0,
+    },
+    {
+      title: 'Try to fool it',
+      why: `Dance and sneak in a ${name}. The bar shows how sure it is.`,
+      status: '',
+      label: 'Dance',
+      run: dance,
+      done: false,
+      ready: fresh,
+    },
+  ];
+}
+
 function render() {
-  panel.replaceChildren(el('h1', 'play alta: dance'));
-  if (notice) panel.append(el('p', notice, 'error'));
-  if (lastSaved) {
-    const id = lastSaved;
-    panel.append(
-      button('Delete that recording', async () => {
-        await store.deleteSession(id);
-        sessions = sessions.filter((s) => s.id !== id);
-        notice = 'Deleted.';
-      }),
-    );
-  }
-
-  panel.append(el('h2', '1. Record'), el('p', 'Tap one, step back, move on each beep. 3 rounds of each is a good start.'));
-  for (const label of [...MOVEMENTS.map((m) => m.id), 'none'] as Label[]) {
-    const mine = sessions.filter((s) => s.label === label);
-    const amount = mine.reduce((n, s) => n + (label === 'none' ? CONFIG.recording.danceMs / 60_000 : s.cues.length), 0);
-    const b = button(nameOf(label), () => record(label), 'move');
-    b.append(el('span', label === 'none' ? `${amount} min` : `${amount} reps`));
-    panel.append(b);
-  }
-
-  const canTrain = sessions.some((s) => s.label === 'none') && sessions.some((s) => s.label !== 'none');
-  panel.append(el('h2', '2. Train'));
-  if (!canTrain) panel.append(el('p', 'Needs at least one movement and one round of dancing.'));
-  panel.append(button('Train', learn, model ? '' : 'primary', canTrain));
-  if (model) {
-    const { report } = model;
-    panel.append(el('p', 'On recordings it had not studied, it caught:'));
-    const table = el('table');
-    for (const m of report.moves) {
-      const tr = el('tr');
-      tr.append(el('td', nameOf(m.label)), el('td', `${m.caught} of ${m.reps}`));
-      table.append(tr);
-    }
-    const tr = el('tr');
-    tr.append(el('td', 'Wrong or invented'), el('td', `${report.invented} in ${Math.round(report.testedSeconds)} s`));
-    table.append(tr);
-    panel.append(table);
-    for (const [k, n] of Object.entries(report.mixUps)) {
-      const [did, said] = k.split(' → ') as Label[];
-      panel.append(el('p', `Did ${nameOf(did)}, it said ${nameOf(said)}: ${n}×`));
-    }
-    if (model.sessions !== sessions.length) panel.append(el('p', 'Recordings have changed since. Train again to use them.'));
-  }
-
-  panel.append(el('h2', '3. Dance'), button('Dance', dance, model ? 'primary' : '', !!model));
+  panel.replaceChildren(el('h1', `Teach it: ${nameOf(FOCUS).toLowerCase()}`));
+  if (notice) panel.append(el('p', notice, 'notice'));
+  const list = steps();
+  const next = list.findIndex((s) => !s.done);
+  list.forEach((s, i) => {
+    const box = el('section', '', i === next ? 'step next' : 'step');
+    const head = el('h2', `${i + 1}. ${s.title}`);
+    if (s.status) head.append(el('span', s.status));
+    box.append(head, el('p', s.why), button(s.label, s.run, i === next ? 'primary' : '', s.ready));
+    panel.append(box);
+  });
   panel.append(
-    el('h2', 'Backup'),
-    el('p', 'Body points stay in this browser. Video is never saved.'),
+    el('p', 'Everything stays in this browser. Video is never saved.'),
     row(button('Export', exportAll, '', sessions.length > 0), button('Import', () => file.click())),
   );
+  if (!pose && !busy) say('', 'The camera starts when you do.');
 }
 
 file.onchange = () => void act(importAll);

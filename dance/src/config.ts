@@ -8,10 +8,10 @@ export const CONFIG = {
   maxGapMs: 300,
   minVisibility: 0.5,
 
-  recording: { countdownMs: 6000, reps: 10, danceMs: 60_000 },
+  recording: { countdownMs: 6000, reps: 10, danceMs: 60_000, tailMs: 1500 },
 
   /** Finding the rep after each beep. */
-  rep: { searchMs: 2500, smoothMs: 500, minSpeed: 0.35 },
+  rep: { searchMs: 3000, smoothMs: 500, minSpeed: 0.35, nudgeMs: 400, apartMs: 1000, oddRatio: 1.5 },
 
   training: {
     hidden: 48,

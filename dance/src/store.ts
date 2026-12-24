@@ -1,9 +1,9 @@
 /** Recordings and the trained model, kept in this browser only. */
 import type { NetData } from './net';
 import type { Report } from './train';
-import type { Session } from './types';
+import type { MovementId, Session } from './types';
 
-export type SavedModel = { net: NetData; report: Report; trainedAt: string; sessions: number };
+export type SavedModel = { net: NetData; report: Report; trainedAt: string; sessions: number; focus?: MovementId };
 
 const open = new Promise<IDBDatabase>((resolve, reject) => {
   const r = indexedDB.open('play-alta-dance', 1);

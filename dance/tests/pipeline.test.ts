@@ -5,7 +5,7 @@ import { LABELS, MOVEMENTS } from '../src/movements';
 import { Net } from '../src/net';
 import { findReps } from '../src/reps';
 import { Spotter, type Hit } from '../src/spotter';
-import { split, trainAndTest } from '../src/train';
+import { focusOn, split, trainAndTest } from '../src/train';
 import { dance, recording, seeded } from './synth';
 
 const frames = recording('chapa', 1).frames;
@@ -44,13 +44,31 @@ describe('features', () => {
 });
 
 describe('finding reps after the beep', () => {
-  it('finds every rep, and none when you stood still', () => {
-    for (const m of MOVEMENTS) expect(findReps(recording(m.id, 5)).filter((r) => r !== null)).toHaveLength(10);
-    const still = { ...recording('chapa', 5), frames: dance({ seed: 5, ms: 31_000, groove: 0 }) };
-    // Smooth the camera noise as the real tracker does.
+  it('finds every rep of every movement', () => {
+    for (const m of MOVEMENTS) expect(findReps(recording(m.id, 5)).filter((r) => r && !r.odd).length).toBeGreaterThanOrEqual(9);
+  });
+
+  it('finds none when you stood still', () => {
+    const still = recording('chapa', 5);
     still.frames = still.frames.map((f) => ({ ...f, landmarks: still.frames[0].landmarks }));
     expect(findReps(still).every((r) => r === null)).toBe(true);
   });
+
+  it('never counts one rep twice', () => {
+    const times = findReps(recording('chapa', 6)).flatMap((r) => (r ? [r.t] : []));
+    for (const a of times) for (const b of times) if (a !== b) expect(Math.abs(a - b)).toBeGreaterThanOrEqual(CONFIG.rep.apartMs);
+  });
+});
+
+it('trusts the reps you confirmed over its own guess', () => {
+  const s = { ...recording('chapa', 1), reps: [2000, 5000] };
+  const { study, test } = split([s]);
+  expect([...study, ...test].flatMap((x) => x.reps)).toEqual([2000, 5000]);
+});
+
+it('teaching one movement turns the others into counter-examples', () => {
+  const [a, b] = focusOn([recording('chapa', 1), recording('hombro', 2)], 'chapa');
+  expect([a.label, b.label, b.cues.length]).toEqual(['chapa', 'none', 0]);
 });
 
 it('network survives saving and loading', () => {

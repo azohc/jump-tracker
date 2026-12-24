@@ -15,6 +15,8 @@ export class Spotter {
   private frames: PoseFrame[] = [];
   private nextLook = -Infinity;
   private restUntil = -Infinity;
+  /** The latest guess: one probability per movement, or null while the body isn't tracked. */
+  latest: Float32Array | null = null;
   private streak = { label: -1, count: 0 };
 
   constructor(
@@ -30,11 +32,12 @@ export class Spotter {
     this.nextLook = frame.t + CONFIG.spotter.everyMs;
 
     const x = windowFeatures(this.frames, this.aspect, frame.t);
-    if (!x) {
+    this.latest = x && this.net.predict(x);
+    if (!this.latest) {
       this.streak = { label: -1, count: 0 };
       return null;
     }
-    const p = this.net.predict(x);
+    const p = this.latest;
     const label = p.indexOf(Math.max(...p));
     const sure = label !== NONE && p[label] >= CONFIG.spotter.minConfidence;
     this.streak = sure

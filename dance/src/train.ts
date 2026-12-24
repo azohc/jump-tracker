@@ -14,37 +14,37 @@ import type { Label, MovementId, Session } from './types';
 export type Span = { session: Session; from: number; to: number; reps: number[]; missed: number[] };
 
 function span(session: Session, from: number, to: number): Span {
-  const found = findReps(session);
   const inside = (t: number) => t >= from && t < to;
+  // What you confirmed always wins over what the app guessed.
+  if (session.reps) return { session, from, to, reps: session.reps.filter(inside), missed: [] };
+  const found = findReps(session);
   return {
     session,
     from,
     to,
-    reps: found.filter((r, i): r is number => r !== null && inside(session.cues[i])),
-    missed: session.cues.filter((c, i) => found[i] === null && inside(c)),
+    reps: found.flatMap((r) => (r && !r.odd && inside(r.t) ? [r.t] : [])),
+    missed: session.cues.filter((c, i) => (!found[i] || found[i]!.odd) && inside(c)),
   };
 }
 
 const whole = (s: Session) => span(s, s.frames[0].t, s.frames[s.frames.length - 1].t + 1);
 
-/** Hold back each movement's newest recording, or the last quarter if there is only one. */
+/** Teach one movement: everything else you recorded becomes an example of "not that". */
+export const focusOn = (sessions: Session[], id: MovementId): Session[] =>
+  sessions.map((s) => (s.label === id ? s : { ...s, label: 'none', cues: [], reps: [] }));
+
+/** Hold back the last quarter of every recording for the test. */
 export function split(sessions: Session[]): { study: Span[]; test: Span[] } {
   const study: Span[] = [];
   const test: Span[] = [];
-  for (const label of LABELS) {
-    const mine = sessions
-      .filter((s) => s.label === label && s.frames.length > 1)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    if (mine.length > 1) {
-      study.push(...mine.slice(0, -1).map(whole));
-      test.push(whole(mine[mine.length - 1]));
-    } else if (mine.length === 1) {
-      const s = mine[0];
-      const { from, to } = whole(s);
-      const cut = s.cues.length > 1 ? s.cues[Math.floor(s.cues.length * 0.75)] : from + (to - from) * 0.75;
-      study.push(span(s, from, cut));
-      test.push(span(s, cut, to));
-    }
+  for (const s of sessions) {
+    if (s.frames.length < 2) continue;
+    const { from, to, reps } = whole(s);
+    // Cut halfway between two reps, never through one.
+    const n = Math.floor(reps.length * 0.75);
+    const cut = reps.length > 1 ? (reps[n - 1] + reps[n]) / 2 : from + (to - from) * 0.75;
+    study.push(span(s, from, cut));
+    test.push(span(s, cut, to));
   }
   return { study, test };
 }
