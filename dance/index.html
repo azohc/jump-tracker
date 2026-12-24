@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Nothing leaves this browser: this also blocks MediaPipe's own usage logging. -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b0b0f" />
+    <title>play alta: dance</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <section class="stage" id="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div class="message" id="message" role="status"></div>
+        <div class="tally" id="tally"></div>
+        <button class="stop" id="stop" hidden>Stop</button>
+      </section>
+      <section class="panel" id="panel"></section>
+    </main>
+    <input type="file" id="file" accept="application/json" hidden />
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

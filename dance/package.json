@@ -1,0 +1,21 @@
+{
+  "name": "play-alta-dance",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/copy-wasm.mjs",
+    "dev": "npm run setup && vite",
+    "build": "npm run check && npm run setup && vite build",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
