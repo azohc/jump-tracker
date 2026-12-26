@@ -2,7 +2,9 @@
 
 Don't add features here. The training app continues in `play-alta-training`
 (github.com/azohc/play-alta-training, usually checked out at `../play-alta-training`).
-Its `VISION.md` says what we're building, why, and in what order. Read that first.
+What we're building, why, and in what order is in the
+[vision, design and decisions doc](https://linear.app/palta/document/play-alta-training-vision-design-and-decisions-57e75ce32a3a)
+in Linear. Read that first.
 
 What's here, to take code from:
 - `index.html`: jump height from a video. Live at https://azohc.github.io/jump-tracker/, served from
